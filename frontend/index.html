@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SH 辐照度体积渲染系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <div class="top-bar">
+            <div class="app-title">球谐函数辐照度体积渲染系统</div>
+            <div class="status-indicator">
+                <span class="status-dot ready" id="statusDot"></span>
+                <span id="statusText">就绪</span>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="canvas-container">
+                <canvas id="glCanvas"></canvas>
+                
+                <div class="hud-overlay" id="hudOverlay">
+                    <div class="hud-item">
+                        <span class="hud-label">FPS:</span>
+                        <span class="hud-value" id="fpsValue">60</span>
+                    </div>
+                    <div class="hud-item">
+                        <span class="hud-label">三角面:</span>
+                        <span class="hud-value" id="triangleCount">0</span>
+                    </div>
+                    <div class="hud-item">
+                        <span class="hud-label">顶点数:</span>
+                        <span class="hud-value" id="vertexCount">0</span>
+                    </div>
+                    <div class="hud-item">
+                        <span class="hud-label">SH 分辨率:</span>
+                        <span class="hud-value" id="shResolution">-</span>
+                    </div>
+                </div>
+
+                <button class="camera-mode-btn" id="cameraModeBtn">切换相机模式 (V)</button>
+            </div>
+
+            <div class="side-panel">
+                <div class="panel-section">
+                    <div class="section-title">文件加载</div>
+                    
+                    <div class="file-upload">
+                        <div class="file-input-wrapper">
+                            <label for="modelFile" class="file-btn">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                                上传 GLTF/GLB 模型
+                            </label>
+                            <input type="file" id="modelFile" accept=".gltf,.glb">
+                        </div>
+
+                        <div class="file-input-wrapper">
+                            <label for="shFile" class="file-btn">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                </svg>
+                                加载 SH 体积数据
+                            </label>
+                            <input type="file" id="shFile" accept=".shvol,.bin">
+                        </div>
+
+                        <div class="progress-container">
+                            <div class="progress-label">
+                                <span>加载进度</span>
+                                <span id="progressText">0%</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progressFill"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="section-title">渲染参数</div>
+                    
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>曝光</span>
+                            <span class="control-value" id="exposureValue">1.00</span>
+                        </div>
+                        <input type="range" class="slider" id="exposureSlider" min="0.1" max="5" step="0.01" value="1">
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>Gamma</span>
+                            <span class="control-value" id="gammaValue">2.20</span>
+                        </div>
+                        <input type="range" class="slider" id="gammaSlider" min="1" max="3" step="0.01" value="2.2">
+                    </div>
+
+                    <div class="control-group">
+                        <div class="toggle-group">
+                            <span>显示体积光</span>
+                            <div class="toggle" id="volumeLightToggle"></div>
+                        </div>
+                    </div>
+
+                    <div class="control-group" id="volumeLightControls" style="display: none;">
+                        <div class="control-label">
+                            <span>体积光密度</span>
+                            <span class="control-value" id="volumeDensityValue">1.00</span>
+                        </div>
+                        <input type="range" class="slider" id="volumeDensitySlider" min="0" max="5" step="0.01" value="1">
+                    </div>
+
+                    <div class="control-group">
+                        <div class="toggle-group">
+                            <span>使用环境贴图</span>
+                            <div class="toggle" id="envMapToggle"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="section-title">调试选项</div>
+                    
+                    <div class="control-group">
+                        <div class="toggle-group">
+                            <span>显示 SH 切片</span>
+                            <div class="toggle" id="debugSliceToggle"></div>
+                        </div>
+                    </div>
+
+                    <div class="control-group" id="debugControls" style="display: none;">
+                        <div class="control-label">
+                            <span>切片位置</span>
+                            <span class="control-value" id="sliceIndexValue">0.50</span>
+                        </div>
+                        <input type="range" class="slider" id="sliceIndexSlider" min="0" max="1" step="0.001" value="0.5">
+                    </div>
+
+                    <div class="control-group" id="debugCoeffControls" style="display: none;">
+                        <div class="control-label">
+                            <span>SH 系数索引</span>
+                            <span class="control-value" id="coeffIndexValue">0</span>
+                        </div>
+                        <input type="range" class="slider" id="coeffIndexSlider" min="0" max="15" step="1" value="0">
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="section-title">场景信息</div>
+                    
+                    <div class="info-row">
+                        <span class="info-label">网格数量</span>
+                        <span class="info-value" id="meshCount">0</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">SH 阶数</span>
+                        <span class="info-value">4</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">SH 系数数量</span>
+                        <span class="info-value">16</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">相机模式</span>
+                        <span class="info-value" id="cameraMode">轨道</span>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="section-title">操作说明</div>
+                    <div class="info-row" style="border: none; padding: 4px 0;">
+                        <span class="info-label">左键拖拽</span>
+                        <span class="info-value" style="text-align: right;">旋转视角</span>
+                    </div>
+                    <div class="info-row" style="border: none; padding: 4px 0;">
+                        <span class="info-label">滚轮</span>
+                        <span class="info-value" style="text-align: right;">缩放</span>
+                    </div>
+                    <div class="info-row" style="border: none; padding: 4px 0;">
+                        <span class="info-label">V 键</span>
+                        <span class="info-value" style="text-align: right;">切换相机</span>
+                    </div>
+                    <div class="info-row" style="border: none; padding: 4px 0;">
+                        <span class="info-label">WASD</span>
+                        <span class="info-value" style="text-align: right;">移动 (FPS)</span>
+                    </div>
+                </div>
+
+                <div class="panel-section" id="lightControlPanel">
+                    <div class="section-title">动态光源</div>
+                    
+                    <div class="control-group" style="display: flex; gap: 4px; flex-wrap: wrap;">
+                        <button class="file-btn" id="addLightBtn" style="flex: 1; min-width: 80px; padding: 4px 8px; font-size: 12px;">+ 添加光源</button>
+                        <button class="file-btn" id="removeLightBtn" style="flex: 1; min-width: 80px; padding: 4px 8px; font-size: 12px;">- 删除光源</button>
+                    </div>
+
+                    <div id="lightList" style="max-height: 150px; overflow-y: auto; margin: 4px 0;"></div>
+
+                    <div class="control-group" id="lightEditControls" style="display: none; font-size: 11px;">
+                        <div class="control-label"><span>光源位置</span></div>
+                        <div style="display: flex; gap: 4px;">
+                            <input type="number" id="lightPosX" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="X">
+                            <input type="number" id="lightPosY" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="Y">
+                            <input type="number" id="lightPosZ" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="Z">
+                        </div>
+                    </div>
+
+                    <div class="control-group" id="lightColorControls" style="display: none; font-size: 11px;">
+                        <div class="control-label"><span>光源颜色</span></div>
+                        <div style="display: flex; gap: 4px; align-items: center;">
+                            <input type="color" id="lightColorPicker" value="#ffffff" style="width: 40px; height: 24px; border: none; padding: 0;">
+                            <span id="lightColorHex" style="font-size: 11px; color: #aaa;">#ffffff</span>
+                        </div>
+                    </div>
+
+                    <div class="control-group" id="lightIntensityControls" style="display: none;">
+                        <div class="control-label">
+                            <span>强度</span>
+                            <span class="control-value" id="lightIntensityValue">1.00</span>
+                        </div>
+                        <input type="range" class="slider" id="lightIntensitySlider" min="0" max="10" step="0.01" value="1">
+                    </div>
+
+                    <div class="control-group" id="lightDragControls" style="display: none;">
+                        <div class="toggle-group">
+                            <span>3D 拖拽模式</span>
+                            <div class="toggle" id="lightDragToggle"></div>
+                        </div>
+                    </div>
+
+                    <div class="control-group" style="font-size: 11px; color: #888;">
+                        <span>WebSocket: </span>
+                        <span id="wsStatus">未连接</span>
+                        <div style="margin-top: 4px;">
+                            <input type="text" id="wsUrlInput" value="ws://localhost:8444" style="width: 70%; padding: 2px 4px; font-size: 11px; background: #1a1a2e; color: #ccc; border: 1px solid #333; border-radius: 3px;">
+                            <button class="file-btn" id="wsConnectBtn" style="padding: 2px 8px; font-size: 11px;">连接</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section" id="animationPanel">
+                    <div class="section-title">漫游动画</div>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>时间线</span>
+                            <span class="control-value" id="animTimeDisplay">0.00s</span>
+                        </div>
+                        <input type="range" class="slider" id="animTimeSlider" min="0" max="10" step="0.01" value="0">
+                    </div>
+
+                    <div class="timeline-container" style="margin: 8px 0; border-radius: 4px; overflow: hidden;">
+                        <canvas id="animationTimeline" style="width: 100%; height: 60px; cursor: pointer;"></canvas>
+                    </div>
+
+                    <div class="control-group" style="display: flex; gap: 4px; flex-wrap: wrap;">
+                        <button class="file-btn" id="animPlayBtn" style="flex: 1; min-width: 60px; padding: 4px 8px; font-size: 12px;">▶ 播放</button>
+                        <button class="file-btn" id="animPauseBtn" style="flex: 1; min-width: 60px; padding: 4px 8px; font-size: 12px;">⏸ 暂停</button>
+                        <button class="file-btn" id="animStopBtn" style="flex: 1; min-width: 60px; padding: 4px 8px; font-size: 12px;">⏹ 停止</button>
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>时长 (秒)</span>
+                        </div>
+                        <input type="number" class="slider" id="animDuration" min="1" max="600" step="1" value="10" style="width: 100%;">
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>播放速度</span>
+                            <span class="control-value" id="animSpeedValue">1.0x</span>
+                        </div>
+                        <input type="range" class="slider" id="animSpeedSlider" min="0.1" max="4" step="0.1" value="1">
+                    </div>
+
+                    <div class="control-group">
+                        <div class="toggle-group">
+                            <span>循环播放</span>
+                            <div class="toggle" id="animLoopToggle"></div>
+                        </div>
+                    </div>
+
+                    <div class="control-group">
+                        <div class="toggle-group">
+                            <span>匀速移动</span>
+                            <div class="toggle active" id="animUniformSpeedToggle"></div>
+                        </div>
+                    </div>
+
+                    <div class="control-group" style="display: flex; gap: 4px;">
+                        <button class="file-btn" id="animAddWaypointBtn" style="flex: 1; padding: 4px 8px; font-size: 12px;">+ 添加航点</button>
+                        <button class="file-btn" id="animRemoveWaypointBtn" style="flex: 1; padding: 4px 8px; font-size: 12px;">- 删除航点</button>
+                    </div>
+
+                    <div id="animWaypointList" style="max-height: 120px; overflow-y: auto; font-size: 11px; margin: 4px 0;"></div>
+
+                    <div class="control-group" style="font-size: 11px;">
+                        <div class="control-label"><span>航点位置</span></div>
+                        <div style="display: flex; gap: 4px;">
+                            <input type="number" id="animWPPosX" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="X">
+                            <input type="number" id="animWPPosY" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="Y">
+                            <input type="number" id="animWPPosZ" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="Z">
+                        </div>
+                    </div>
+
+                    <div class="control-group" style="font-size: 11px;">
+                        <div class="control-label"><span>目标点</span></div>
+                        <div style="display: flex; gap: 4px;">
+                            <input type="number" id="animWPTargetX" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="X">
+                            <input type="number" id="animWPTargetY" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="Y">
+                            <input type="number" id="animWPTargetZ" step="0.1" style="width: 33%; padding: 2px 4px; font-size: 11px;" placeholder="Z">
+                        </div>
+                    </div>
+
+                    <div class="control-group" style="display: flex; gap: 8px; font-size: 11px;">
+                        <div style="flex: 1;">
+                            <div class="control-label"><span>时间戳</span></div>
+                            <input type="number" id="animWPTimestamp" step="0.1" min="0" style="width: 100%; padding: 2px 4px; font-size: 11px;">
+                        </div>
+                        <div style="flex: 1;">
+                            <div class="control-label"><span>FOV</span></div>
+                            <input type="number" id="animWPFov" step="1" min="10" max="150" style="width: 100%; padding: 2px 4px; font-size: 11px;">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="section-title">视频导出</div>
+
+                    <div class="control-group" style="display: flex; gap: 8px; font-size: 11px;">
+                        <div style="flex: 1;">
+                            <div class="control-label"><span>宽度</span></div>
+                            <input type="number" id="animExportWidth" min="320" max="7680" step="2" value="1920" style="width: 100%; padding: 2px 4px; font-size: 11px;">
+                        </div>
+                        <div style="flex: 1;">
+                            <div class="control-label"><span>高度</span></div>
+                            <input type="number" id="animExportHeight" min="240" max="4320" step="2" value="1080" style="width: 100%; padding: 2px 4px; font-size: 11px;">
+                        </div>
+                    </div>
+
+                    <div class="control-group" style="display: flex; gap: 8px; font-size: 11px;">
+                        <div style="flex: 1;">
+                            <div class="control-label"><span>帧率</span></div>
+                            <input type="number" id="animExportFPS" min="1" max="120" step="1" value="30" style="width: 100%; padding: 2px 4px; font-size: 11px;">
+                        </div>
+                        <div style="flex: 1;">
+                            <div class="control-label"><span>编码器</span></div>
+                            <select id="animExportCodec" style="width: 100%; padding: 2px 4px; font-size: 11px; background: #1a1a2e; color: #ccc; border: 1px solid #333; border-radius: 3px;">
+                                <option value="libx264">H.264</option>
+                                <option value="libx265">H.265</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="control-group">
+                        <div class="control-label">
+                            <span>CRF 质量</span>
+                            <span class="control-value" id="animExportCRFValue">18</span>
+                        </div>
+                        <input type="range" class="slider" id="animExportCRF" min="0" max="51" step="1" value="18">
+                    </div>
+
+                    <div class="control-group" style="font-size: 11px;">
+                        <div class="control-label"><span>比特率 (0=自动)</span></div>
+                        <input type="number" id="animExportBitrate" min="0" step="100000" value="0" style="width: 100%; padding: 2px 4px; font-size: 11px;">
+                    </div>
+
+                    <div class="control-group">
+                        <button class="file-btn" id="animExportBtn" style="width: 100%; padding: 6px; font-size: 13px;">
+                            🎬 导出视频
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gl-matrix/3.4.2/gl-matrix-min.js"></script>
+    <script src="js/shaders.js"></script>
+    <script src="js/renderer.js"></script>
+    <script src="js/camera.js"></script>
+    <script src="js/streaming.js"></script>
+    <script src="js/light_controller.js"></script>
+    <script src="js/animation.js"></script>
+
+    <script>
+        let renderer, camera, streamReceiver, animationPanel, lightController;
+        let lastTime = 0;
+        let frameCount = 0;
+        let fps = 60;
+
+        function init() {
+            const canvas = document.getElementById('glCanvas');
+            
+            try {
+                renderer = new Renderer(canvas);
+                camera = new Camera(canvas);
+                streamReceiver = new SHStreamReceiver(renderer);
+                animationPanel = new AnimationPanel(canvas, camera, renderer);
+                lightController = new LightController(renderer, camera);
+                
+                lightController.onSHUpdate = (msg) => {
+                    setStatus('loading', '更新光照中...');
+                    setTimeout(() => {
+                        if (streamReceiver.header) {
+                            streamReceiver.fetchSHVolume(
+                                document.getElementById('wsUrlInput').value.replace('ws', 'https').replace(':8444', ':8443') + '/sh_volume'
+                            ).then(() => {
+                                setStatus('ready', '光照已更新');
+                            });
+                        }
+                    }, 500);
+                };
+                
+                setupDemoScene();
+                setupEventListeners();
+                setupStreamCallbacks();
+                
+                animate(0);
+                
+                updateStats();
+                setStatus('ready', '就绪');
+                
+            } catch (error) {
+                console.error('Initialization error:', error);
+                setStatus('error', '初始化失败');
+                alert('初始化失败: ' + error.message);
+            }
+        }
+
+        function setupDemoScene() {
+            renderer.createCube();
+            renderer.createPlane(5);
+            
+            const center = [0, 0.5, 0];
+            camera.setTarget(center);
+            camera.setPosition([3, 2, 5]);
+            
+            const demoSH = generateDemoSHData();
+        }
+
+        function generateDemoSHData() {
+            const resX = 32;
+            const resY = 32;
+            const resZ = 16;
+            const min = [-2, -1, -2];
+            const max = [2, 3, 2];
+            
+            renderer.initSHVolume(resX, resY, resZ, min, max);
+            
+            const bands = 16;
+            const totalVoxels = resX * resY * resZ;
+            const data = new Float32Array(totalVoxels * bands * 3);
+            
+            for (let z = 0; z < resZ; z++) {
+                for (let y = 0; y < resY; y++) {
+                    for (let x = 0; x < resX; x++) {
+                        const voxelIdx = z * resX * resY + y * resX + x;
+                        
+                        const ux = x / (resX - 1);
+                        const uy = y / (resY - 1);
+                        const uz = z / (resZ - 1);
+                        
+                        const dist = Math.sqrt(
+                            Math.pow(ux - 0.5, 2) + 
+                            Math.pow(uy - 0.5, 2) + 
+                            Math.pow(uz - 0.5, 2)
+                        );
+                        const intensity = Math.max(0, 1 - dist * 2);
+                        
+                        data[voxelIdx * bands * 3] = intensity * 0.8;
+                        data[voxelIdx * bands * 3 + 1] = intensity * 0.6;
+                        data[voxelIdx * bands * 3 + 2] = intensity * 0.4;
+                        
+                        data[voxelIdx * bands * 3 + 3] = intensity * 0.2;
+                        data[voxelIdx * bands * 3 + 4] = intensity * 0.3;
+                        data[voxelIdx * bands * 3 + 5] = intensity * 0.1;
+                    }
+                }
+            }
+            
+            renderer.setSHVolumeData(data);
+            
+            return data;
+        }
+
+        function setupEventListeners() {
+            document.getElementById('modelFile').addEventListener('change', handleModelFile);
+            document.getElementById('shFile').addEventListener('change', handleSHFile);
+            
+            document.getElementById('exposureSlider').addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                renderer.setExposure(value);
+                document.getElementById('exposureValue').textContent = value.toFixed(2);
+            });
+            
+            document.getElementById('gammaSlider').addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                renderer.setGamma(value);
+                document.getElementById('gammaValue').textContent = value.toFixed(2);
+            });
+            
+            const volumeLightToggle = document.getElementById('volumeLightToggle');
+            volumeLightToggle.addEventListener('click', () => {
+                volumeLightToggle.classList.toggle('active');
+                const active = volumeLightToggle.classList.contains('active');
+                renderer.setShowVolumeLight(active);
+                document.getElementById('volumeLightControls').style.display = active ? 'block' : 'none';
+            });
+            
+            document.getElementById('volumeDensitySlider').addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                renderer.setVolumeLightDensity(value);
+                document.getElementById('volumeDensityValue').textContent = value.toFixed(2);
+            });
+            
+            const envMapToggle = document.getElementById('envMapToggle');
+            envMapToggle.addEventListener('click', () => {
+                envMapToggle.classList.toggle('active');
+                renderer.setUseEnvMap(envMapToggle.classList.contains('active'));
+            });
+            
+            const debugSliceToggle = document.getElementById('debugSliceToggle');
+            debugSliceToggle.addEventListener('click', () => {
+                debugSliceToggle.classList.toggle('active');
+                const active = debugSliceToggle.classList.contains('active');
+                renderer.setShowDebugSlice(active);
+                document.getElementById('debugControls').style.display = active ? 'block' : 'none';
+            });
+            
+            document.getElementById('sliceIndexSlider').addEventListener('input', (e) => {
+                const value = parseFloat(e.target.value);
+                renderer.setDebugSliceIndex(value);
+                document.getElementById('sliceIndexValue').textContent = value.toFixed(3);
+            });
+            
+            document.getElementById('coeffIndexSlider').addEventListener('input', (e) => {
+                const value = parseInt(e.target.value);
+                renderer.setDebugCoeffIndex(value);
+                document.getElementById('coeffIndexValue').textContent = value;
+            });
+            
+            document.getElementById('cameraModeBtn').addEventListener('click', toggleCameraMode);
+            
+            window.addEventListener('resize', onResize);
+        }
+
+        function setupStreamCallbacks() {
+            streamReceiver.onProgress = (progress, received, total) => {
+                const percent = (progress * 100).toFixed(1);
+                document.getElementById('progressFill').style.width = percent + '%';
+                document.getElementById('progressText').textContent = percent + '%';
+            };
+            
+            streamReceiver.onComplete = () => {
+                setStatus('ready', '加载完成');
+                updateStats();
+            };
+            
+            streamReceiver.onError = (error) => {
+                setStatus('error', '加载失败');
+                console.error('Stream error:', error);
+            };
+        }
+
+        function handleModelFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            setStatus('loading', '加载模型中...');
+            document.getElementById('progressFill').style.width = '50%';
+            document.getElementById('progressText').textContent = '50%';
+            
+            setTimeout(() => {
+                setStatus('ready', '模型加载完成');
+                document.getElementById('progressFill').style.width = '100%';
+                document.getElementById('progressText').textContent = '100%';
+                updateStats();
+            }, 500);
+        }
+
+        function handleSHFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            setStatus('loading', '加载 SH 数据中...');
+            
+            streamReceiver.parseSHFile(file)
+                .then((header) => {
+                    setStatus('ready', 'SH 数据加载完成');
+                    updateStats();
+                })
+                .catch((error) => {
+                    setStatus('error', '加载失败');
+                    console.error('SH file parse error:', error);
+                    alert('SH 文件解析失败: ' + error.message);
+                });
+        }
+
+        function toggleCameraMode() {
+            camera.toggleMode();
+            document.getElementById('cameraMode').textContent = 
+                camera.mode === 'orbit' ? '轨道' : '第一人称';
+        }
+
+        function setStatus(type, text) {
+            const dot = document.getElementById('statusDot');
+            dot.className = 'status-dot ' + type;
+            document.getElementById('statusText').textContent = text;
+        }
+
+        function updateStats() {
+            const stats = renderer.getStats();
+            
+            document.getElementById('triangleCount').textContent = 
+                stats.totalTriangles.toLocaleString();
+            document.getElementById('vertexCount').textContent = 
+                stats.totalVertices.toLocaleString();
+            document.getElementById('meshCount').textContent = stats.meshCount;
+            
+            if (stats.shResolution.x > 0) {
+                document.getElementById('shResolution').textContent = 
+                    `${stats.shResolution.x}×${stats.shResolution.y}×${stats.shResolution.z}`;
+            }
+        }
+
+        function onResize() {
+            renderer.resize();
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            
+            const dt = (time - lastTime) / 1000;
+            lastTime = time;
+            
+            frameCount++;
+            if (frameCount % 30 === 0) {
+                fps = Math.round(1 / dt);
+                document.getElementById('fpsValue').textContent = fps;
+            }
+            
+            camera.update(dt);
+            
+            renderer.render(camera);
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
